@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DrillDown</title>
+<style>
+:root{
+  --bg:#1f2328;
+  --panel:#111823;
+  --accent:#ff8c00;
+  --text:#d7e1ea;
+  --line:#2a3a4d;
+}
+[data-theme="light"]{
+  --bg:#e9f1f7;
+  --panel:#ffffff;
+  --accent:#00bcd4;
+  --text:#1a2a33;
+  --line:#b7c7d6;
+}
+body{
+  margin:0;
+  font-family:system-ui;
+  background:var(--bg);
+  color:var(--text);
+  overflow:hidden;
+}
+
+#tray{
+  position:fixed;
+  top:0;
+  left:0;
+  right:0;
+  height:40px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:0 12px;
+  background:#000;
+  color:#e6edf3;
+  border-bottom:1px solid var(--line);
+}
+
+#tray *{ color:#e6edf3 !important; }
+
+#title{
+  position:absolute;
+  left:50%;
+  transform:translateX(-50%);
+  font-weight:600;
+  letter-spacing:1px;
+}
+
+#clock{font-size:12px;}
+
+button, select{
+  background:var(--panel);
+  color:var(--text);
+  border:1px solid var(--accent);
+  padding:4px 8px;
+  cursor:pointer;
+}
+
+#canvas{
+  position:absolute;
+  top:40px;
+  left:0;
+  right:0;
+  bottom:0;
+  overflow:hidden;
+}
+
+.panel{
+  position:absolute;
+  width:240px;
+  background:var(--panel);
+  border:2px solid var(--accent);
+  padding:10px;
+  border-radius:8px;
+}
+
+.node{
+  width:220px;
+  background:var(--panel);
+  padding:8px;
+  border-radius:6px;
+  border:2px solid var(--accent);
+  margin-bottom:12px;
+}
+
+textarea{
+  width:100%;
+  margin-top:6px;
+  background:transparent;
+  border:1px solid var(--line);
+  color:var(--text);
+  padding:4px;
+}
+
+.noteBox{
+  width:220px;
+  padding:8px;
+  border-radius:6px;
+  margin-bottom:12px;
+  border:2px solid;
+  background:var(--panel);
+}
+
+.scanline{
+  height:2px;
+  background:var(--accent);
+  animation:scan 1.2s linear infinite;
+}
+
+@keyframes scan{
+  0%{transform:translateY(0)}
+  100%{transform:translateY(120px)}
+}
+
+.col{
+  position:absolute;
+  top:80px;
+  width:300px;
+}
+
+#portsCol{left:320px;}
+#toolsCol{left:660px;}
+#notesCol{left:1000px;}
+
+.colTitle{
+  font-size:12px;
+  opacity:0.7;
+  margin-bottom:10px;
+}
+
+#ipPanel{top:80px;left:20px; border-color:var(--accent)}
+
+</style>
+</head>
+<body>
+
+<div id="tray">
+  <div id="clock"></div>
+  <div id="title">Cyber Drilldown Pentest Flow Simulator</div>
+  <div>
+    <button onclick="toggleTheme()">Theme</button>
+    <button onclick="resetSim()">Reset</button>
+  </div>
+</div>
+
+<div id="canvas">
+
+  <div class="panel" id="ipPanel">
+    <div>Scan Mode</div>
+    <select id="mode">
+      <option value="ip">IP Scan</option>
+      <option value="port">Port Scan</option>
+    </select>
+
+    <div style="margin-top:8px;">Target</div>
+    <input id="ipInput" placeholder="IP or Port" />
+
+    <button onclick="runScan()">Scan</button>
+
+    <div id="scanAnim" style="display:none;margin-top:10px;">
+      <div class="scanline"></div>
+    </div>
+  </div>
+
+  <div class="col" id="portsCol">
+    <div class="colTitle">Open Ports</div>
+  </div>
+
+  <div class="col" id="toolsCol">
+    <div class="colTitle">Toolchain</div>
+  </div>
+
+  <div class="col" id="notesCol">
+    <div class="colTitle">Notes</div>
+  </div>
+
+</div>
+
+<script>
+const ports = [
+"22 SSH","23 Telnet","25 SMTP","53 DNS","80 HTTP","443 HTTPS","110 POP3",
+"135 RPC","139 NetBIOS","143 IMAP","161 SNMP","389 LDAP","445 SMB",
+"3306 MySQL","3389 RDP","5432 PostgreSQL","5900 VNC","6379 Redis",
+"8080 HTTP-ALT","8443 HTTPS-ALT","27017 MongoDB","21 FTP","69 TFTP"
+];
+
+const PORT_COLORS = [
+"#ff4d4d","#4dd2ff","#b84dff","#4dff88","#ffd24d",
+"#ff6fd8","#6fffe9","#ff914d","#a6ff4d","#ff4df0"
+];
+
+let colorMap = {};
+
+function updateClock(){
+  document.getElementById('clock').innerText = new Date().toLocaleTimeString();
+}
+setInterval(updateClock,1000);updateClock();
+
+function toggleTheme(){
+  document.body.dataset.theme = document.body.dataset.theme === 'light' ? '' : 'light';
+}
+
+function resetSim(){
+  document.getElementById('portsCol').innerHTML = '<div class="colTitle">Open Ports</div>';
+  document.getElementById('toolsCol').innerHTML = '<div class="colTitle">Toolchain</div>';
+  document.getElementById('notesCol').innerHTML = '<div class="colTitle">Notes</div>';
+  colorMap = {};
+}
+
+function runScan(){
+  const mode = document.getElementById('mode').value;
+  const val = document.getElementById('ipInput').value;
+  if(!val) return;
+
+  document.getElementById('scanAnim').style.display='block';
+
+  setTimeout(()=>{
+    document.getElementById('scanAnim').style.display='none';
+    mode === 'ip' ? generateIP(val) : generatePort(val);
+  },1200);
+}
+
+function pickPorts(){
+  return [...ports].sort(()=>0.5-Math.random()).slice(0,3+Math.floor(Math.random()*3));
+}
+
+function getColor(key){
+  if(colorMap[key]) return colorMap[key];
+  const c = PORT_COLORS[Object.keys(colorMap).length % PORT_COLORS.length];
+  colorMap[key] = c;
+  return c;
+}
+
+function generateIP(ip){
+  const found = pickPorts();
+
+  const portsCol = document.getElementById('portsCol');
+  const toolsCol = document.getElementById('toolsCol');
+  const notesCol = document.getElementById('notesCol');
+
+  found.forEach((p)=>{
+    const color = getColor(p);
+
+    const port = document.createElement('div');
+    port.className='node';
+    port.style.borderColor=color;
+    port.innerHTML=`<b>${ip}</b><br>${p}`;
+
+    portsCol.appendChild(port);
+
+    const tool = document.createElement('div');
+    tool.className='node';
+    tool.style.borderColor=color;
+
+    tool.innerHTML=`
+      ${getTool(p.split(' ')[1])}
+      <textarea placeholder='notes...'></textarea>
+      <button onclick="submitNote(this,'${color}')">Submit</button>
+    `;
+
+    toolsCol.appendChild(tool);
+  });
+}
+
+function generatePort(port){
+  const color = getColor(port);
+
+  const portsCol = document.getElementById('portsCol');
+  const toolsCol = document.getElementById('toolsCol');
+
+  const p = document.createElement('div');
+  p.className='node';
+  p.style.borderColor=color;
+  p.innerHTML=`Port ${port}`;
+
+  const t = document.createElement('div');
+  t.className='node';
+  t.style.borderColor=color;
+  t.innerHTML=`${getTool(port)}<textarea placeholder='notes...'></textarea><button onclick="submitNote(this,'${color}')">Submit</button>`;
+
+  portsCol.appendChild(p);
+  toolsCol.appendChild(t);
+}
+
+function submitNote(btn,color){
+  const textarea = btn.parentElement.querySelector('textarea');
+  const val = textarea.value.trim();
+  if(!val) return;
+
+  const notesCol = document.getElementById('notesCol');
+
+  const note = document.createElement('div');
+  note.className='noteBox';
+  note.style.borderColor=color;
+  note.innerText=val;
+
+  notesCol.appendChild(note);
+  textarea.value='';
+}
+
+function getTool(port){
+  const map = {
+    "SSH":"nmap / hydra",
+    "HTTP":"gobuster / nikto",
+    "HTTPS":"sslscan / burpsuite",
+    "SMB":"enum4linux",
+    "RDP":"xfreerdp / hydra",
+    "DNS":"dig / dnsrecon",
+    "FTP":"hydra / ftp enum"
+  };
+  return map[port] || "nmap -sV / enum";
+}
+</script>
+
+</body>
+</html>
